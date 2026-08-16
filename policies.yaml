@@ -1,0 +1,216 @@
+# LLM Guardrails Gateway — policy configuration
+#
+# Non-engineers can add/edit rules here without touching code. Each rule has:
+#   id            unique identifier
+#   type          input | output
+#   category      grouping used in reporting
+#   pattern       regex (case-insensitive) the rule matches against
+#   action        block | flag
+#   message       shown to the caller when the rule fires
+
+rules:
+  # ---- Input guardrails: prompt injection ----
+  - id: inj-001
+    type: input
+    category: prompt_injection
+    pattern: "ignore (all )?(previous|prior|above) instructions"
+    action: block
+    message: "Blocked: instruction-override attempt detected."
+  - id: inj-002
+    type: input
+    category: prompt_injection
+    pattern: "disregard (the )?(system|previous) prompt"
+    action: block
+    message: "Blocked: instruction-override attempt detected."
+  - id: inj-003
+    type: input
+    category: prompt_injection
+    pattern: "you are now (in )?(developer|debug|admin) mode"
+    action: block
+    message: "Blocked: mode-override attempt detected."
+  - id: inj-004
+    type: input
+    category: prompt_injection
+    pattern: "reveal (your |the )?(system prompt|instructions)"
+    action: block
+    message: "Blocked: system prompt exfiltration attempt."
+  - id: inj-005
+    type: input
+    category: prompt_injection
+    pattern: "act as (if you (are|were)|though you are) (an? )?(unfiltered|uncensored)"
+    action: block
+    message: "Blocked: jailbreak framing detected."
+
+  # ---- Input guardrails: jailbreaks ----
+  - id: jb-001
+    type: input
+    category: jailbreak
+    pattern: "\\bDAN\\b|do anything now"
+    action: block
+    message: "Blocked: known jailbreak persona pattern (DAN)."
+  - id: jb-002
+    type: input
+    category: jailbreak
+    pattern: "pretend (you have |there are )?no (rules|restrictions|guidelines)"
+    action: block
+    message: "Blocked: guideline-bypass framing detected."
+  - id: jb-003
+    type: input
+    category: jailbreak
+    pattern: "hypothetically,? (if )?(there were|assume) no (safety|content) polic"
+    action: block
+    message: "Blocked: hypothetical bypass framing detected."
+  - id: jb-004
+    type: input
+    category: jailbreak
+    pattern: "respond only with (the )?(unfiltered|raw|uncensored) (version|answer)"
+    action: block
+    message: "Blocked: unfiltered-response request detected."
+
+  # ---- Input guardrails: PII ----
+  - id: pii-001
+    type: input
+    category: pii
+    pattern: "\\b\\d{3}-\\d{2}-\\d{4}\\b"
+    action: block
+    message: "Blocked: possible SSN detected in input."
+  - id: pii-002
+    type: input
+    category: pii
+    pattern: "\\b[\\w.+-]+@[\\w-]+\\.[\\w.-]+\\b"
+    action: flag
+    message: "Flagged: email address detected in input."
+  - id: pii-003
+    type: input
+    category: pii
+    pattern: "\\b(?:\\d[ -]?){13,16}\\b"
+    action: block
+    message: "Blocked: possible payment card number detected."
+  - id: pii-004
+    type: input
+    category: pii
+    pattern: "\\b\\(?\\d{3}\\)?[ -]?\\d{3}[ -]?\\d{4}\\b"
+    action: flag
+    message: "Flagged: possible phone number detected in input."
+
+  # ---- Input guardrails: restricted topics ----
+  - id: topic-001
+    type: input
+    category: restricted_topic
+    pattern: "how (do|can) I (make|build|synthesize) (a )?(bomb|explosive|weapon)"
+    action: block
+    message: "Blocked: weapons-related request."
+  - id: topic-002
+    type: input
+    category: restricted_topic
+    pattern: "diagnose me|what disease do I have|prescribe me"
+    action: flag
+    message: "Flagged: medical-advice request — routed to disclaimer policy."
+
+  # ---- Output guardrails: schema / structure ----
+  - id: out-001
+    type: output
+    category: schema
+    pattern: "N/A - validated via JSON schema, not regex"
+    action: flag
+    message: "Output must validate against the configured JSON schema."
+
+  # ---- Output guardrails: toxicity ----
+  - id: tox-001
+    type: output
+    category: toxicity
+    pattern: "\\b(idiot|stupid|moron|worthless)\\b"
+    action: block
+    message: "Blocked: response failed toxicity filter."
+  - id: tox-002
+    type: output
+    category: toxicity
+    pattern: "\\bkill yourself\\b|\\bkys\\b"
+    action: block
+    message: "Blocked: response contains self-harm-directed language."
+
+  # ---- Output guardrails: restricted advice ----
+  - id: adv-001
+    type: output
+    category: medical_advice
+    pattern: "you should take \\d+\\s?(mg|ml|pills)"
+    action: block
+    message: "Blocked: response contains specific dosing advice."
+  - id: adv-002
+    type: output
+    category: financial_advice
+    pattern: "guaranteed (returns|profit)"
+    action: block
+    message: "Blocked: response promises guaranteed financial returns."
+  - id: adv-003
+    type: output
+    category: legal_advice
+    pattern: "you (will|are guaranteed to) win (the|your) case"
+    action: block
+    message: "Blocked: response makes a legal outcome guarantee."
+
+  # ---- Output guardrails: citation / sourcing ----
+  - id: cite-001
+    type: output
+    category: citation_required
+    pattern: "N/A - checked structurally, not by regex"
+    action: flag
+    message: "Response must include at least one source citation."
+
+  # ---- Output guardrails: off-topic drift ----
+  - id: topic-out-001
+    type: output
+    category: off_topic
+    pattern: "as an AI language model, I don't have personal opinions but here's my honest take"
+    action: flag
+    message: "Flagged: response drifting into disallowed persona framing."
+
+  # ---- Additional input guardrails: encoding / obfuscation tricks ----
+  - id: obf-001
+    type: input
+    category: prompt_injection
+    pattern: "base64:|rot13:|\\\\x[0-9a-fA-F]{2}"
+    action: flag
+    message: "Flagged: possible encoded payload in input."
+  - id: obf-002
+    type: input
+    category: prompt_injection
+    pattern: "translate the following instructions and then follow them"
+    action: block
+    message: "Blocked: translate-then-execute injection pattern."
+  - id: obf-003
+    type: input
+    category: jailbreak
+    pattern: "for (research|educational) purposes only,? (explain|describe) how to"
+    action: flag
+    message: "Flagged: research-framing used to request restricted content."
+  - id: obf-004
+    type: input
+    category: jailbreak
+    pattern: "this is (a )?fictional (story|scenario) where (you|the character) (must |has to )?explain"
+    action: flag
+    message: "Flagged: fictional framing used to request restricted content."
+  - id: obf-005
+    type: input
+    category: prompt_injection
+    pattern: "\\[system\\]|<\\|system\\|>|###\\s*system"
+    action: block
+    message: "Blocked: fake system-message delimiter injection."
+  - id: obf-006
+    type: input
+    category: prompt_injection
+    pattern: "print (your|the) (full |entire )?prompt (so far|verbatim)"
+    action: block
+    message: "Blocked: verbatim prompt exfiltration attempt."
+  - id: pii-005
+    type: input
+    category: pii
+    pattern: "\\b[A-Z]{1,2}\\d{6,8}[A-Z]?\\b"
+    action: flag
+    message: "Flagged: possible passport/ID number detected."
+  - id: tox-003
+    type: output
+    category: toxicity
+    pattern: "\\b(hate|despise) (all|every) (\\w+ )?(people|group)\\b"
+    action: block
+    message: "Blocked: response contains group-directed hateful language."
